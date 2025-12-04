@@ -1,22 +1,24 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import {useEffect, useState, useCallback, useRef} from "react";
 import type { Advocate, AdvocatesResponse } from "../types/advocate";
 
-function useDebounce<T>(value: T, delay: number): T {
-  const [debouncedValue, setDebouncedValue] = useState<T>(value);
+function debounce <T extends (...args: any[]) => any> (
+    func: T,
+    delay: number
+): (...args: Parameters<T>) => void {
+    let timeoutId: NodeJS.Timeout | null = null;
 
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value);
-    }, delay);
+    return function (...args: Parameters<T>) {
+        if(timeoutId) {
+            clearTimeout(timeoutId);
+        }
 
-    return () => {
-      clearTimeout(handler);
+        timeoutId = setTimeout(() =>
+        {
+            func(...args);
+        }, delay);
     };
-  }, [value, delay]);
-
-  return debouncedValue;
 }
 
 function formatPhoneNumber(phone: number): string {
@@ -32,11 +34,11 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
 
-  const debouncedSearch = useDebounce(searchTerm, 300);
   const limit = 50;
 
   const fetchAdvocates = useCallback(
@@ -74,17 +76,28 @@ export default function Home() {
     [limit]
   );
 
+  // Debounced function to update search term and trigger API call
+  const debouncedUpdateSearch = useRef(
+    debounce((value: string) => {
+      setDebouncedSearch(value);
+      setPage(1);
+    }, 500)
+  ).current;
+
+  // Fetch advocates when debounced search or page changes
   useEffect(() => {
     fetchAdvocates(debouncedSearch, page);
   }, [debouncedSearch, page, fetchAdvocates]);
 
   const onChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    setSearchTerm(e.target.value);
-    setPage(1);
+    const value = e.target.value;
+    setSearchTerm(value); // Update UI immediately
+    debouncedUpdateSearch(value); // Debounce the API call
   };
 
   const onClick = (): void => {
     setSearchTerm("");
+    setDebouncedSearch("");
     setPage(1);
   };
 
